@@ -168,7 +168,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
   .no-print{display:none!important}
 }
 .pl{background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;position:relative;border:1.2mm solid #111;display:grid;grid-template-columns:1fr 62mm;gap:0;overflow:hidden}
-.pl-map{position:relative;border-right:.6mm solid #111}.pl-map .leaflet-container{width:100%;height:100%}
+.pl-map{position:relative;border-right:.6mm solid #111;overflow:hidden;background:#fff}.pl-map .leaflet-container.pl-mapin{width:auto;height:auto}
 .pl-side{display:flex;flex-direction:column;min-height:0;overflow:hidden}.pl-side>.pl-box{flex:none}.pl-side>.pl-legend{flex:1 1 auto!important;min-height:0}
 .pl-box{border-bottom:.4mm solid #111;padding:2.5mm 3mm;font-size:8.5pt}
 .pl-title{font-size:13pt;font-weight:700;text-align:center;line-height:1.2}.pl-sub{text-align:center;font-size:8.5pt;margin-top:1mm}
@@ -176,7 +176,9 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .pl-legend.two .lgi{columns:2;column-gap:2mm}.pl-legend.two .li{break-inside:avoid;font-size:7pt}.pl-legend .sw{width:4mm;height:4mm;border:.2mm solid #333;flex:none}
 .pl-north{text-align:center;padding:1.5mm 3mm!important}.pl-north svg{width:9mm;height:12mm}
 .pl-info td{font-size:7pt;padding:.2mm 1mm;vertical-align:top;line-height:1.15}
-.pl-grid-lbl{position:absolute;font-size:6.5pt;background:rgba(255,255,255,.85);padding:0 1mm;z-index:500}
+.pl-mapin{position:absolute;inset:0}.pl-mapin.gm{inset:5.5mm;outline:.35mm solid #111}
+.pl-gl{position:absolute;font:6.3pt/1 Arial,Helvetica,sans-serif;color:#111;white-space:nowrap;z-index:600;pointer-events:none}.pl-gl.h{transform:translate(-50%,-50%)}.pl-gl.v{transform:translate(-50%,-50%) rotate(-90deg)}
+.pl-tick{position:absolute;background:#111;z-index:600}.pl-tick.top,.pl-tick.bottom{width:.25mm;height:4px;margin-left:-.12mm}.pl-tick.left,.pl-tick.right{height:.25mm;width:4px;margin-top:-.12mm}
 .pl-scale{position:absolute;left:4mm;bottom:4mm;z-index:500;background:rgba(255,255,255,.9);padding:1mm 2mm;font-size:7pt}
 .pl-inset{height:26mm;border:.3mm solid #333;margin-top:1mm}
 .rep{background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;font-size:10pt;padding:0}
@@ -799,6 +801,7 @@ var PS = window.PS = { VERSION: '1.0.0', BUILD: '2026-11-18', st: { token: '', m
   PS.call = function (action, payload) {
     return new Promise(function (res, rej) {
       function handle(r) { if (!r) return rej(new Error('Respon server kosong')); if (r.ok) return res(r.data); if (r.code === 'AUTH' && action !== 'login') PS.sessionExpired(); rej(new Error(r.error || 'Kesalahan server')); }
+      if (window.PS_DEMO_API) { Promise.resolve().then(function () { return window.PS_DEMO_API(action, payload || {}, st.token); }).then(handle, rej); return; }
       if (PS.hasGas()) { google.script.run.withSuccessHandler(handle).withFailureHandler(function (e) { rej(new Error((e && e.message) || String(e))); }).api(action, payload || {}, st.token); return; }
       var url = gasUrl(); if (!url) return rej(new Error('URL Web App Apps Script belum diatur'));
       if (!navigator.onLine) return rej(new Error('OFFLINE'));
@@ -1005,7 +1008,7 @@ var PS = window.PS = { VERSION: '1.0.0', BUILD: '2026-11-18', st: { token: '', m
   PS.setProject = function (id) { st.pid = id; PS_LS.set('ps_pid', id); PS.ui.projSel(); PS.rerender(); };
   PS.sessionExpired = function () { if (!st.token) return; st.token = ''; PS_LS.del('ps_token'); PS_SS.del('ps_token'); PS.idb.del('token').catch(function () { }); PS.ui.toast('Sesi berakhir, silakan login kembali', 'warn'); PS.ui.showLogin(); };
   /* ------------------------- service worker -------------------------- */
-  if (window.PS_MODE !== 'gas' && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  if (window.PS_MODE !== 'gas' && !window.PS_DEMO_API && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     window.addEventListener('load', function () {
       navigator.serviceWorker.register('sw.js').then(function (reg) {
         reg.addEventListener('updatefound', function () { var nw = reg.installing; if (nw) nw.addEventListener('statechange', function () { if (nw.state === 'installed' && navigator.serviceWorker.controller) { PS.swWaiting = nw; PS.ui.toast('Versi baru tersedia — buka Pengaturan › Sistem atau muat ulang untuk memperbarui'); } }); });
@@ -1252,11 +1255,11 @@ var PS = window.PS = { VERSION: '1.0.0', BUILD: '2026-11-18', st: { token: '', m
   /* ------------------------------ login ------------------------------ */
   ui.showLogin = function () {
     PS.$('#splash').classList.add('hidden'); PS.$('#app').classList.add('hidden'); PS.$('#login').classList.remove('hidden'); ui.brand(pub());
-    var needUrl = !PS.hasGas() && !window.PS_GAS_URL;
+    var needUrl = !PS.hasGas() && !window.PS_GAS_URL && !window.PS_DEMO_API;
     var f = PS.$('#loginForm');
     if (needUrl && !f.querySelector('[name=gasurl]')) { var l = document.createElement('label'); l.innerHTML = 'URL Web App Apps Script<input name="gasurl" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(PS_LS.get('ps_gas_url') || '') + '">'; f.insertBefore(l, f.firstChild); }
     PS.$('#loginOffline').textContent = navigator.onLine ? '' : 'Anda sedang offline. Login membutuhkan koneksi; data lapangan tersimpan tetap aman.';
-    if (!PS.hasGas() && (PS_LS.get('ps_gas_url') || window.PS_GAS_URL) && navigator.onLine) PS.call('publicInfo').then(function (p) { ui.brand(p); }).catch(function () { });
+    if (window.PS_DEMO_API || (!PS.hasGas() && (PS_LS.get('ps_gas_url') || window.PS_GAS_URL) && navigator.onLine)) PS.call('publicInfo').then(function (p) { ui.brand(p); }).catch(function () { });
   };
   PS.$('.pw-eye').onclick = function () { var i = PS.$('#loginForm [name=password]'); i.type = i.type === 'password' ? 'text' : 'password'; };
   PS.$('#loginForm').onsubmit = function (e) {
@@ -1516,7 +1519,7 @@ var PS = window.PS = { VERSION: '1.0.0', BUILD: '2026-11-18', st: { token: '', m
     var leg = M.legendItems(w);
     var north = '<svg viewBox="0 0 40 52"><polygon points="20,2 30,40 20,32 10,40" fill="#111"/><polygon points="20,2 20,32 10,40" fill="#fff" stroke="#111" stroke-width="1"/><text x="20" y="51" text-anchor="middle" font-size="11" font-weight="700">U</text></svg>';
     root.innerHTML = '<div class="pl" style="width:' + W + 'mm;height:' + Hh + 'mm;grid-template-columns:1fr ' + (o.paper === 'A3' ? 78 : 62) + 'mm">' +
-      '<div class="pl-map"><div id="plMap" style="position:absolute;inset:0"></div></div>' +
+      '<div class="pl-map" id="plFrame"><div id="plMap" class="pl-mapin' + (o.grid ? ' gm' : '') + '"></div></div>' +
       '<div class="pl-side">' +
       '<div class="pl-box">' + (set.logo ? '<div style="text-align:center"><img src="' + set.logo + '" style="max-height:14mm;max-width:40mm"></div>' : '') + '<div class="pl-title">' + esc(o.title) + '</div><div class="pl-sub">' + esc(o.subtitle) + '</div></div>' +
       '<div class="pl-box pl-north">' + north + '<div style="font-size:7pt">Skala grafis di peta · Proyeksi UTM</div></div>' +
@@ -1538,13 +1541,37 @@ var PS = window.PS = { VERSION: '1.0.0', BUILD: '2026-11-18', st: { token: '', m
     var inset;
     if (o.inset) { inset = L.map('plInset', { zoomControl: false, attributionControl: false, dragging: false }); if (b && b.u) L.tileLayer(b.u, { maxNativeZoom: b.mz, crossOrigin: true }).addTo(inset); inset.setView(w.m.getCenter(), Math.max(3, w.m.getZoom() - 5)); L.rectangle(w.m.getBounds(), { color: '#dc2626', weight: 1.5, fill: false }).addTo(inset); }
     setTimeout(function () {
-      if (o.grid && z) { // label koordinat UTM di tepi
+      if (o.grid && z) { // label koordinat UTM di MARGIN LUAR bingkai peta (tidak terpotong / tidak menimpa garis tepi)
         var bb = pm.getBounds(), sw = PSGeo.toUTM(bb.getSouth(), bb.getWest(), z.zone, z.south), ne = PSGeo.toUTM(bb.getNorth(), bb.getEast(), z.zone, z.south);
-        var span = Math.max(ne.e - sw.e, ne.n - sw.n), step = [10, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000].find(function (s) { return span / s <= 6; }) || 10000;
-        var mapEl = PS.$('#plMap'), sz = pm.getSize();
-        for (var e = Math.ceil(sw.e / step) * step; e < ne.e; e += step) { var px = pm.latLngToContainerPoint(M.ll(e, (sw.n + ne.n) / 2, z)).x; ['top', 'bottom'].forEach(function (side) { var d = document.createElement('div'); d.className = 'pl-grid-lbl'; d.style.left = (px - 18) + 'px'; d.style[side] = '0'; d.textContent = 'E ' + e; mapEl.appendChild(d); }); var ln = L.polyline([M.ll(e, sw.n, z), M.ll(e, ne.n, z)], { color: '#000', weight: 0.4, opacity: 0.5, dashArray: '2 4' }).addTo(pm); }
-        for (var n = Math.ceil(sw.n / step) * step; n < ne.n; n += step) { var py = pm.latLngToContainerPoint(M.ll((sw.e + ne.e) / 2, n, z)).y; ['left', 'right'].forEach(function (side) { var d = document.createElement('div'); d.className = 'pl-grid-lbl'; d.style.top = (py - 6) + 'px'; d.style[side] = '0'; d.textContent = 'N ' + n; mapEl.appendChild(d); }); L.polyline([M.ll(sw.e, n, z), M.ll(ne.e, n, z)], { color: '#000', weight: 0.4, opacity: 0.5, dashArray: '2 4' }).addTo(pm); }
-        void sz;
+        var nw = PSGeo.toUTM(bb.getNorth(), bb.getWest(), z.zone, z.south), se = PSGeo.toUTM(bb.getSouth(), bb.getEast(), z.zone, z.south);
+        var e0 = Math.min(sw.e, nw.e), e1 = Math.max(ne.e, se.e), n0 = Math.min(sw.n, se.n), n1 = Math.max(ne.n, nw.n);
+        var span = Math.max(e1 - e0, n1 - n0), step = [10, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000].find(function (s) { return span / s <= 6; }) || 10000;
+        var frame = PS.$('#plFrame'), mapEl = PS.$('#plMap'), sz = pm.getSize(), W = sz.x, H = sz.y, ox = mapEl.offsetLeft, oy = mapEl.offsetTop;
+        var GAP = 3, EDGE = 2, placed = { top: [], bottom: [], left: [], right: [] };
+        var proj = function (e, n) { return pm.latLngToContainerPoint(M.ll(e, n, z)); };
+        var cut = function (a, b, axis, v) { var d = b[axis] - a[axis]; if (Math.abs(d) < 1e-9) return null; var t = (v - a[axis]) / d; return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) }; };
+        function put(side, pos, txt) {
+          var horiz = side === 'top' || side === 'bottom', len = horiz ? W : H;
+          var d = document.createElement('div'); d.className = 'pl-gl ' + (horiz ? 'h' : 'v'); d.textContent = txt; frame.appendChild(d);
+          var w = d.offsetWidth; // panjang teks (label vertikal diputar, jadi panjangnya mengikuti sisi tinggi)
+          if (pos - w / 2 < EDGE || pos + w / 2 > len - EDGE || placed[side].some(function (q) { return Math.abs(q - pos) < w + GAP; })) { d.remove(); return; }
+          placed[side].push(pos);
+          if (horiz) { d.style.left = (ox + pos) + 'px'; d.style.top = (side === 'top' ? oy / 2 : oy + H + (frame.clientHeight - oy - H) / 2) + 'px'; }
+          else { d.style.top = (oy + pos) + 'px'; d.style.left = (side === 'left' ? ox / 2 : ox + W + (frame.clientWidth - ox - W) / 2) + 'px'; }
+          var t = document.createElement('div'); t.className = 'pl-tick ' + side; frame.appendChild(t);
+          if (horiz) { t.style.left = (ox + pos) + 'px'; t.style.top = (side === 'top' ? oy - 4 : oy + H) + 'px'; } else { t.style.top = (oy + pos) + 'px'; t.style.left = (side === 'left' ? ox - 4 : ox + W) + 'px'; }
+        }
+        var fmt = function (v, u) { return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' ' + u; };
+        for (var e = Math.ceil(e0 / step) * step; e <= e1; e += step) {
+          var a = proj(e, n0 - step), b = proj(e, n1 + step), top = cut(a, b, 'y', 0), bot = cut(a, b, 'y', H);
+          L.polyline([M.ll(e, n0 - step, z), M.ll(e, n1 + step, z)], { color: '#000', weight: 0.4, opacity: 0.45, dashArray: '2 4', interactive: false }).addTo(pm);
+          if (top) put('top', top.x, fmt(e, 'mT')); if (bot) put('bottom', bot.x, fmt(e, 'mT'));
+        }
+        for (var n = Math.ceil(n0 / step) * step; n <= n1; n += step) {
+          var c = proj(e0 - step, n), d2 = proj(e1 + step, n), lf = cut(c, d2, 'x', 0), rt = cut(c, d2, 'x', W);
+          L.polyline([M.ll(e0 - step, n, z), M.ll(e1 + step, n, z)], { color: '#000', weight: 0.4, opacity: 0.45, dashArray: '2 4', interactive: false }).addTo(pm);
+          if (lf) put('left', lf.y, fmt(n, 'mU')); if (rt) put('right', rt.y, fmt(n, 'mU'));
+        }
       }
     }, 300);
     var done = false;
